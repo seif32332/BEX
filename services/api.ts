@@ -57,20 +57,8 @@ export const api = {
       body: JSON.stringify({ content }),
   }),
 
-  // Chat
+  // Chat - Initial data load only. Real-time messaging is handled by socketService.
   fetchConversations: (): Promise<Conversation[]> => apiFetch('/chat/conversations'),
-  sendMessage: async ({ conversationId, content, attachment }: { conversationId: string; content: string; attachment: File | null }): Promise<ChatMessage> => {
-      const formData = new FormData();
-      formData.append('content', content);
-      if (attachment) {
-          formData.append('attachment', attachment);
-      }
-      const response = await fetch(`${API_BASE_URL}/chat/conversations/${conversationId}/messages`, {
-          method: 'POST',
-          body: formData,
-      });
-      return handleResponse<ChatMessage>(response);
-  },
   
   // Profile / Users
   fetchProfile: (userId: string): Promise<AnyProfile> => apiFetch(`/users/${userId}/profile`),

@@ -2,11 +2,21 @@ import React, { useState, useEffect } from 'react';
 import type { Room } from '../types';
 import { MicrophoneIcon, UserGroupIcon } from './icons/Icons';
 import { api } from '../services/api';
+import { socketService } from '../services/socketService';
 
-const RoomCard: React.FC<{ room: Room }> = ({ room }) => {
+const RoomCard: React.FC<{ room: Room; onJoin: (roomId: string) => void; isJoined: boolean }> = ({ room, onJoin, isJoined }) => {
     return (
         <div className="bg-bex-light dark:bg-bex-dark rounded-2xl p-5 border border-gray-200 dark:border-gray-800/50 flex flex-col space-y-4 transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
-            <h3 className="text-lg font-bold text-bex-dark-text dark:text-bex-light-gray flex-grow">{room.topic}</h3>
+            <div className="flex justify-between items-start">
+              <h3 className="text-lg font-bold text-bex-dark-text dark:text-bex-light-gray flex-grow">{room.topic}</h3>
+              <div className="flex items-center gap-2 text-red-500">
+                <span className="relative flex h-3 w-3">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                </span>
+                <span className="text-sm font-bold">مباشر</span>
+              </div>
+            </div>
             
             <div className="flex -space-x-4 -space-x-reverse rtl:space-x-reverse">
                 {room.speakers.map(speaker => (
@@ -22,9 +32,11 @@ const RoomCard: React.FC<{ room: Room }> = ({ room }) => {
                     <UserGroupIcon className="h-5 w-5" />
                     <span>{room.listenersCount}</span>
                 </div>
-                <button className="flex items-center space-x-2 space-x-reverse rounded-full bg-bex-accent/80 py-2 px-5 font-bold text-bex-darker transition-all duration-300 hover:bg-bex-accent transform hover:scale-105">
+                <button 
+                  onClick={() => onJoin(room.id)}
+                  className={`flex items-center space-x-2 space-x-reverse rounded-full py-2 px-5 font-bold transition-all duration-300 transform hover:scale-105 ${isJoined ? 'bg-red-500/80 hover:bg-red-500 text-white' : 'bg-bex-accent/80 hover:bg-bex-accent text-bex-darker'}`}>
                     <MicrophoneIcon className="h-5 w-5" />
-                    <span>انضم الآن</span>
+                    <span>{isJoined ? 'مغادرة' : 'انضم الآن'}</span>
                 </button>
             </div>
         </div>
@@ -51,6 +63,7 @@ export const IndustryRooms: React.FC = () => {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [joinedRoomId, setJoinedRoomId] = useState<string | null>(null);
 
   useEffect(() => {
     api.fetchRooms()
@@ -60,7 +73,29 @@ export const IndustryRooms: React.FC = () => {
         setError("لا يمكن تحميل الغرف حاليًا.");
       })
       .finally(() => setIsLoading(false));
+
+    const handleRoomUpdate = (updatedRoom: { id: string; listenersCount: number }) => {
+        setRooms(prevRooms => 
+            prevRooms.map(room => 
+                room.id === updatedRoom.id 
+                ? { ...room, listenersCount: updatedRoom.listenersCount } 
+                : room
+            )
+        );
+    };
+
+    socketService.on('roomUpdate', handleRoomUpdate);
+
+    return () => {
+        socketService.off('roomUpdate', handleRoomUpdate);
+    };
   }, []);
+  
+  const handleJoinRoom = (roomId: string) => {
+    setJoinedRoomId(prev => (prev === roomId ? null : roomId));
+    // In a real app, this would also emit a 'joinRoom' or 'leaveRoom' socket event
+  };
+
 
   if (isLoading) {
     return (
@@ -85,7 +120,7 @@ export const IndustryRooms: React.FC = () => {
       <h2 className="text-2xl font-bold text-bex-dark-text dark:text-bex-light-gray">الغرف الصناعية</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {rooms.map(room => (
-          <RoomCard key={room.id} room={room} />
+          <RoomCard key={room.id} room={room} onJoin={handleJoinRoom} isJoined={joinedRoomId === room.id} />
         ))}
       </div>
     </div>

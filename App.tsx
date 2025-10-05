@@ -14,6 +14,7 @@ import { Feed } from './components/Feed';
 import type { ViewType } from './types';
 import { usePosts } from './hooks/usePosts';
 import { authService } from './services/authService';
+import { socketService } from './services/socketService';
 
 const App: React.FC = () => {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
@@ -31,6 +32,7 @@ const App: React.FC = () => {
       if (user) {
         setIsAuthenticated(true);
         setViewedProfileId(user.id);
+        socketService.connect(user.id);
       }
     }).finally(() => {
       setIsAuthLoading(false);
@@ -64,6 +66,7 @@ const App: React.FC = () => {
       setIsAuthenticated(true);
       setViewedProfileId(user.id);
       setActiveView('home');
+      socketService.connect(user.id);
     } catch (err) {
       console.error("Login failed:", err);
       const errorMessage = (err as Error).message || "An unknown error occurred.";
@@ -79,6 +82,7 @@ const App: React.FC = () => {
   const handleLogout = async () => {
     try {
       await authService.logout();
+      socketService.disconnect();
     } catch (error) {
       console.error("Logout API call failed, but logging out client-side anyway:", error);
     } finally {
