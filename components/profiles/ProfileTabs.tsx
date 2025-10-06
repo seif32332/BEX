@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../../hooks/useI18n';
 
 interface ProfileTabProps {
     label: string;
@@ -14,16 +15,22 @@ const Tab: React.FC<ProfileTabProps> = ({label, isActive, onClick}) => (
 
 
 interface ProfileTabsProps {
-    tabs: string[];
+    tabs: string[]; // now tab keys
     activeTab: string;
     setActiveTab: (tab: string) => void;
 }
 
 export const ProfileTabs: React.FC<ProfileTabsProps> = ({ tabs, activeTab, setActiveTab }) => {
+    const { t } = useI18n();
     return (
         <div className="bg-bex-light dark:bg-bex-dark rounded-t-2xl border-b border-gray-200 dark:border-gray-800 flex mt-6">
-            {tabs.map(tab => (
-                 <Tab key={tab} label={tab} isActive={activeTab === tab} onClick={() => setActiveTab(tab)} />
+            {tabs.map(tabKey => (
+                 <Tab 
+                    key={tabKey} 
+                    label={t(tabKey as any)} 
+                    isActive={activeTab === tabKey} 
+                    onClick={() => setActiveTab(tabKey)} 
+                 />
             ))}
         </div>
     )

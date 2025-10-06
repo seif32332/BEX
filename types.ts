@@ -5,6 +5,7 @@ export interface User {
   avatarUrl: string;
   verificationTier: VerificationTier;
   role: UserRole;
+  isFollowedByCurrentUser?: boolean;
 }
 
 export interface Comment {
@@ -25,14 +26,38 @@ export interface Post {
   timestamp: string;
 }
 
+export type DealStatus = 'live' | 'closing_soon' | 'fully_funded';
+
 export interface Deal {
   id: string;
+  companyId: string;
   title: string;
-  description: string;
-  industry: string;
-  fundingGoal: string;
   companyLogoUrl: string;
+  coverImageUrl: string;
+  tagline: string;
+  industry: string;
+  location: string;
+  stage: 'Pre-Seed' | 'Seed' | 'Series A' | 'Series B';
+  valuation: number;
+  fundingGoal: number;
+  raisedAmount: number;
+  minInvestment: number;
+  securityType: 'SAFE' | 'Equity' | 'Convertible Note';
+  closingDate: string; // ISO date string e.g. "2024-12-31"
+  leadInvestor?: {
+    name: string;
+    avatarUrl: string;
+  };
+  deckUrl: string;
+  summary: string;
+  highlights: string[];
+  isVerified: boolean;
+  status: DealStatus;
+  interestedCount: number;
+  reviewStatus: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
 }
+
 
 export interface Room {
   id: string;
@@ -69,17 +94,35 @@ export interface Conversation {
   unreadCount: number;
 }
 
+// --- NOTIFICATION TYPES ---
+export type NotificationType = 'like' | 'comment' | 'follow';
+
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  actor: User;
+  post?: Pick<Post, 'id' | 'content'>;
+  timestamp: string;
+  isRead: boolean;
+}
+
+// --- WALLET TYPES ---
+export interface Wallet {
+  balance: number; // Stored in SAR
+}
+
 
 // --- NEW PROFILE TYPES ---
 
-export type UserRole = 'entrepreneur' | 'investor' | 'company' | 'professional';
-export type ViewType = 'home' | 'feed' | 'deals' | 'rooms' | 'chat' | 'jobs' | 'profile' | 'settings' | 'verification';
+export type UserRole = 'entrepreneur' | 'investor' | 'company' | 'professional' | 'admin';
+export type ViewType = 'home' | 'feed' | 'deals' | 'rooms' | 'chat' | 'jobs' | 'profile' | 'settings' | 'verification' | 'createDeal' | 'hiring' | 'admin';
 export type VerificationTier = 'none' | 'blue' | 'gold' | 'black';
 export type VerificationStatus = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface VerificationRequest {
     id: string;
     userId: string;
+    user: User;
     tier: 'blue' | 'gold';
     status: VerificationStatus;
     submittedAt: string;
@@ -87,6 +130,7 @@ export interface VerificationRequest {
         id_document?: string;
         business_license?: string;
     };
+    rejectionReason?: string;
 }
 
 
@@ -99,6 +143,8 @@ export interface BaseProfile {
   connectionsCount: number;
   followersCount: number;
   verificationTier: VerificationTier;
+  isFollowedByCurrentUser?: boolean;
+  wallet: Wallet;
 }
 
 // Entrepreneur Profile
@@ -158,9 +204,14 @@ export interface Product {
     link: string;
 }
 export interface Job {
+    id: string;
     title: string;
     type: 'Full-time' | 'Part-time' | 'Contract';
     location: string;
+}
+
+export interface JobListing extends Job {
+  company: User;
 }
 
 export interface AIAgentConfig {
@@ -196,3 +247,122 @@ export interface ProfessionalProfile extends BaseProfile {
 }
 
 export type AnyProfile = EntrepreneurProfile | InvestorProfile | CompanyProfile | ProfessionalProfile;
+
+
+// --- HIRING / ATS TYPES ---
+
+export interface CandidateNote {
+  id: string;
+  author: User;
+  content: string;
+  createdAt: string; // ISO Date
+}
+
+export interface InterviewFeedback {
+    id: string;
+    interviewer: User;
+    rating: number; // e.g., 1-5
+    pros: string;
+    cons: string;
+    recommendation: 'strong_hire' | 'hire' | 'no_hire';
+    submittedAt: string; // ISO Date
+}
+
+export interface Interview {
+    id: string;
+    candidateId: string;
+    jobId: string;
+    type: 'Phone Screen' | 'Technical Interview' | 'Team Fit' | 'Final Round';
+    link: string; // e.g., Google Meet link
+    scheduledAt: string; // ISO Date
+    interviewers: User[];
+    feedback: InterviewFeedback[];
+    status: 'scheduled' | 'pending_feedback' | 'completed' | 'canceled';
+}
+
+export interface CandidateAIAnalysis {
+  strengths: string[];
+  discussionPoints: string[];
+  interviewQuestions: string[];
+}
+
+export interface Candidate {
+    id: string;
+    name: string;
+    avatarUrl: string;
+    university: string;
+    degree: string;
+    score: number;
+    stageId: string; // Foreign key to PipelineStage
+    jobId: string;   // Foreign key to JobOpening
+    email: string;
+    phone: string;
+    resumeUrl: string;
+    resumeText?: string;
+    appliedDate: string; // ISO Date
+    notes: CandidateNote[];
+    interviews: Interview[];
+    aiAnalysis?: CandidateAIAnalysis;
+}
+
+export interface PipelineStage {
+    id: string;
+    title: string;
+    jobId: string; // Foreign key to JobOpening
+    candidates?: Candidate[];
+}
+
+export interface JobOpening {
+    id: string;
+    companyId: string;
+    title: string;
+    location: string;
+    type: 'Full-time' | 'Part-time' | 'Contract';
+    salaryMin: number;
+    salaryMax: number;
+    description: string;
+    requirements: { mustHave: string[]; niceToHave: string[] };
+    responsibilities: string[];
+    benefits: string[];
+    pipeline: PipelineStage[];
+    totalCandidates: number;
+    newCandidates: number;
+    reviewStatus: 'pending' | 'approved' | 'rejected';
+    rejectionReason?: string;
+    seniorityLevel?: 'Junior' | 'Mid-Level' | 'Senior' | 'Lead';
+    reportingTo?: string;
+    closingDate?: string; // ISO date string
+}
+
+export interface HiringDashboardData {
+    jobs: JobOpening[];
+}
+
+// --- SEARCH ---
+export interface GroundingChunk {
+  web: {
+    uri: string;
+    title: string;
+  };
+}
+
+export interface GroundedSearchData {
+  answer: string;
+  sources: GroundingChunk[];
+}
+
+export type SearchResult = 
+  | { type: 'user'; data: User }
+  | { type: 'deal'; data: Deal }
+  | { type: 'post'; data: Post }
+  | { type: 'grounded_search'; data: GroundedSearchData };
+
+// --- ADMIN ---
+export interface AdminDashboardStats {
+    pendingVerifications: number;
+    pendingDeals: number;
+    pendingJobs: number;
+    totalUsers: number;
+    totalDeals: number;
+    totalJobs: number;
+}

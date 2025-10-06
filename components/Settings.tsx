@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { ViewType } from '../types';
 import { UserIcon, BellIcon, BriefcaseIcon } from './icons/Icons';
 import { authService } from '../services/authService';
 import { VerificationBadge } from './VerificationBadge';
+import { NotificationSettingsModal } from './NotificationSettingsModal';
+import { useI18n } from '../hooks/useI18n';
 
 interface SettingsProps {
     setActiveView: (view: ViewType) => void;
+    navigateToProfile: (userId: string) => void;
 }
 
 const SettingsCard: React.FC<{
@@ -20,7 +23,7 @@ const SettingsCard: React.FC<{
         <div className="flex-shrink-0 w-16 h-16 flex items-center justify-center bg-bex-accent/10 text-bex-accent rounded-full">
             {icon}
         </div>
-        <div className="flex-grow text-center md:text-right">
+        <div className="flex-grow text-center md:text-start">
             <h3 className="text-xl font-bold">{title}</h3>
             <p className="text-bex-gray-text dark:text-bex-gray mt-1">{description}</p>
             {children}
@@ -35,46 +38,51 @@ const SettingsCard: React.FC<{
 );
 
 
-export const Settings: React.FC<SettingsProps> = ({ setActiveView }) => {
-    const currentUser = authService.getCurrentUser();
+export const Settings: React.FC<SettingsProps> = ({ setActiveView, navigateToProfile }) => {
+    const currentUser = authService.getCurrentUser()!;
+    const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
+    const { t } = useI18n();
 
     return (
-        <div className="space-y-8">
-            <h2 className="text-3xl font-bold">الإعدادات</h2>
-            <div className="space-y-6">
-                <SettingsCard
-                    icon={<UserIcon className="w-8 h-8" />}
-                    title="إعدادات الحساب"
-                    description="تعديل معلوماتك الشخصية، كلمة المرور، والبريد الإلكتروني."
-                    buttonText="إدارة الحساب"
-                    onClick={() => { /* Navigate to account settings */ }}
-                />
-                
-                <SettingsCard
-                    icon={<BellIcon className="w-8 h-8" />}
-                    title="الإشعارات"
-                    description="التحكم في الإشعارات التي تصلك عبر البريد الإلكتروني والمنصة."
-                    buttonText="تعديل الإشعارات"
-                    onClick={() => { /* Navigate to notifications */ }}
-                />
+        <>
+            {isNotificationModalOpen && <NotificationSettingsModal onClose={() => setIsNotificationModalOpen(false)} />}
+            <div className="space-y-8">
+                <h2 className="text-3xl font-bold">{t('settings')}</h2>
+                <div className="space-y-6">
+                    <SettingsCard
+                        icon={<UserIcon className="w-8 h-8" />}
+                        title={t('accountSettings')}
+                        description={t('accountSettingsDesc')}
+                        buttonText={t('manageAccount')}
+                        onClick={() => navigateToProfile(currentUser.id)}
+                    />
+                    
+                    <SettingsCard
+                        icon={<BellIcon className="w-8 h-8" />}
+                        title={t('notifications')}
+                        description={t('notificationsSettingsDesc')}
+                        buttonText={t('editNotifications')}
+                        onClick={() => setIsNotificationModalOpen(true)}
+                    />
 
-                <SettingsCard
-                    icon={<BriefcaseIcon className="w-8 h-8" />}
-                    title="توثيق الحساب"
-                    description="عزز مصداقيتك واحصل على شارة التحقق لزيادة ظهورك وفرصك."
-                    buttonText="عرض مستويات التوثيق"
-                    onClick={() => setActiveView('verification')}
-                >
-                   {currentUser && currentUser.verificationTier !== 'none' && (
-                        <div className="mt-2 flex items-center justify-center md:justify-start gap-2">
-                           <p className="text-sm font-medium text-bex-gray-text dark:text-bex-gray">حالتك الحالية:</p>
-                           <VerificationBadge tier={currentUser.verificationTier} className="w-5 h-5" />
-                           <p className="font-semibold capitalize">{currentUser.verificationTier}</p>
-                        </div>
-                   )}
-                </SettingsCard>
+                    <SettingsCard
+                        icon={<BriefcaseIcon className="w-8 h-8" />}
+                        title={t('accountVerification')}
+                        description={t('accountVerificationDesc')}
+                        buttonText={t('viewVerificationTiers')}
+                        onClick={() => setActiveView('verification')}
+                    >
+                    {currentUser && currentUser.verificationTier !== 'none' && (
+                            <div className="mt-2 flex items-center justify-center md:justify-start gap-2">
+                            <p className="text-sm font-medium text-bex-gray-text dark:text-bex-gray">{t('yourCurrentStatus')}</p>
+                            <VerificationBadge tier={currentUser.verificationTier} className="w-5 h-5" />
+                            <p className="font-semibold capitalize">{currentUser.verificationTier}</p>
+                            </div>
+                    )}
+                    </SettingsCard>
 
+                </div>
             </div>
-        </div>
+        </>
     );
 }

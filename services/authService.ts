@@ -1,30 +1,30 @@
 import { api } from './api';
 import type { User } from '../types';
 
+// This service is now a simpler wrapper around the main API service,
+// which in turn communicates with the mock backend.
+// It still holds the currently logged-in user in memory for quick access.
 class AuthService {
     private user: User | null = null;
     private authPromise: Promise<User | null> | null = null;
 
     // Check session on app start
     checkSession(): Promise<User | null> {
-        // If user object exists, we're authenticated
         if (this.user) return Promise.resolve(this.user);
-
-        // If a check is already in progress, return the existing promise
         if (this.authPromise) return this.authPromise;
 
-        // Start a new session check
+        // The mock backend will simulate a logged-in session
         this.authPromise = api.auth.checkSession()
             .then(user => {
                 this.user = user;
-                this.authPromise = null;
                 return user;
             })
             .catch(() => {
-                // API call failed (e.g., 401 Unauthorized), so we're not logged in
                 this.user = null;
-                this.authPromise = null;
                 return null;
+            })
+            .finally(() => {
+                this.authPromise = null;
             });
         return this.authPromise;
     }
@@ -36,8 +36,9 @@ class AuthService {
     }
 
     async logout(): Promise<void> {
+        // No need to call API since backend is mock, but we keep the async signature
         await api.auth.logout();
-        this.user = null; // Clear user state on the client
+        this.user = null; 
     }
 
     isAuthenticated(): boolean {

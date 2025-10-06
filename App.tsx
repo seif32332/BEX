@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { DealsMarketplace } from './components/DealsMarketplace';
 import { IndustryRooms } from './components/IndustryRooms';
@@ -11,26 +11,43 @@ import { Jobs } from './components/Jobs';
 import { Settings } from './components/Settings';
 import { Verification } from './components/Verification';
 import { Feed } from './components/Feed';
+import { CreateDealForm } from './components/CreateDealForm';
+import { HiringDashboard } from './components/HiringDashboard';
+import { Admin } from './components/Admin';
 import type { ViewType } from './types';
-import { usePosts } from './hooks/usePosts';
 import { authService } from './services/authService';
 import { socketService } from './services/socketService';
+import { i18n, Locale } from './i18n';
+import { I18nProvider } from './hooks/useI18n';
+
 
 const App: React.FC = () => {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [activeView, setActiveView] = useState<ViewType>('home');
+  const [activeView, setActiveView] = useState<ViewType>('deals');
   const [viewedProfileId, setViewedProfileId] = useState<string | null>(null);
+  const [initialSelectedId, setInitialSelectedId] = useState<{ view: 'deals' | 'chat', id: string } | null>(null);
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
+
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-  const [locale, setLocale] = useState<'ar' | 'en'>('ar');
+  const [locale, setLocale] = useState<Locale>('ar');
   const [authError, setAuthError] = useState<string | null>(null);
   
-  const { data: posts, isLoading, error } = usePosts();
+  const highlightTimeoutRef = useRef<number | null>(null);
+
+  const t = i18n(locale);
 
   useEffect(() => {
     authService.checkSession().then(user => {
       if (user) {
         setIsAuthenticated(true);
+        if (user.role === 'admin') {
+          setActiveView('admin');
+        } else if (user.role === 'company') {
+          setActiveView('hiring');
+        } else {
+          setActiveView('home');
+        }
         setViewedProfileId(user.id);
         socketService.connect(user.id);
       }
@@ -42,6 +59,24 @@ const App: React.FC = () => {
   const navigateToProfile = (userId: string) => {
     setViewedProfileId(userId);
     setActiveView('profile');
+  };
+
+  const navigateTo = (view: 'deals' | 'chat' | 'feed', id: string) => {
+    if (view === 'feed') {
+        setActiveView('feed');
+        setHighlightedPostId(id);
+
+        if (highlightTimeoutRef.current) {
+            clearTimeout(highlightTimeoutRef.current);
+        }
+        highlightTimeoutRef.current = window.setTimeout(() => {
+            setHighlightedPostId(null);
+        }, 2000);
+
+    } else {
+      setInitialSelectedId({ view, id });
+      setActiveView(view);
+    }
   };
 
   useEffect(() => {
@@ -61,19 +96,25 @@ const App: React.FC = () => {
   
   const handleLogin = async (credentials: {email: string, password: string}) => {
     try {
-      setAuthError(null); // Clear error on new attempt
+      setAuthError(null);
       const user = await authService.login(credentials);
       setIsAuthenticated(true);
       setViewedProfileId(user.id);
-      setActiveView('home');
+      if (user.role === 'admin') {
+          setActiveView('admin');
+        } else if (user.role === 'company') {
+          setActiveView('hiring');
+        } else {
+          setActiveView('home');
+        }
       socketService.connect(user.id);
     } catch (err) {
       console.error("Login failed:", err);
       const errorMessage = (err as Error).message || "An unknown error occurred.";
        const displayMessage = errorMessage.includes('Failed to fetch') 
-        ? "لا يمكن الوصول إلى الخادم. يرجى التحقق من اتصالك بالإنترنت." 
+        ? t('loginErrorServer')
         : errorMessage.includes('Unauthorized')
-        ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+        ? t('loginErrorUnauthorized')
         : errorMessage;
       setAuthError(displayMessage);
     }
@@ -93,40 +134,41 @@ const App: React.FC = () => {
   };
 
   const renderActiveView = () => {
-    if (isLoading && (activeView === 'feed' || activeView === 'profile')) {
-      return <div className="text-center p-10">Loading...</div>;
-    }
-    if (error && (activeView === 'feed' || activeView === 'profile')) {
-      return <div className="text-center p-10 text-red-500">Failed to load content.</div>;
-    }
-
-    const feedProps = {
-      posts: posts || [],
-      navigateToProfile: navigateToProfile,
-    };
-
     switch (activeView) {
       case 'home':
         return <Home />;
       case 'feed':
-        return <Feed {...feedProps} />;
+        return <Feed navigateToProfile={navigateToProfile} highlightedPostId={highlightedPostId} />;
       case 'deals':
-        return <DealsMarketplace />;
+        const initialDealId = initialSelectedId?.view === 'deals' ? initialSelectedId.id : null;
+        return <DealsMarketplace 
+            setActiveView={setActiveView}
+            initialDealId={initialDealId}
+        />;
+      case 'createDeal':
+        return <CreateDealForm setActiveView={setActiveView} />;
       case 'rooms':
-        return <IndustryRooms />;
+        return <IndustryRooms navigateToProfile={navigateToProfile} />;
+      case 'hiring':
+        return <HiringDashboard />;
+       case 'admin':
+        return <Admin setActiveView={setActiveView} />;
       case 'profile':
         if (!viewedProfileId) return <Home />;
         return <UserProfile 
-            key={viewedProfileId} // Add key to force re-render on profile change
+            key={viewedProfileId}
             userId={viewedProfileId} 
             navigateToProfile={navigateToProfile}
+            navigateTo={navigateTo}
+            setActiveView={setActiveView}
           />;
       case 'chat':
-        return <Chat />;
+        const targetUserId = initialSelectedId?.view === 'chat' ? initialSelectedId.id : null;
+        return <Chat targetUserId={targetUserId} />;
       case 'jobs':
-        return <Jobs />;
+        return <Jobs navigateToProfile={navigateToProfile} />;
       case 'settings':
-        return <Settings setActiveView={setActiveView} />;
+        return <Settings setActiveView={setActiveView} navigateToProfile={navigateToProfile} />;
       case 'verification':
         return <Verification setActiveView={setActiveView} />;
       default:
@@ -135,42 +177,49 @@ const App: React.FC = () => {
   };
   
   if (isAuthLoading) {
-    return <div className="min-h-screen bg-bex-darker flex items-center justify-center text-bex-light-gray">Loading Session...</div>;
+    return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-200">{t('loadingSession')}</div>;
   }
+
+  const i18nValue = { locale, setLocale, t };
 
   if (!isAuthenticated) {
-    return <Auth onLogin={handleLogin} error={authError} />;
+    return (
+      <I18nProvider value={i18nValue}>
+        <Auth onLogin={handleLogin} error={authError} />
+      </I18nProvider>
+    );
   }
   
-  const viewsWithSidebar: ViewType[] = ['home', 'feed', 'profile', 'deals', 'rooms'];
+  const viewsWithSidebar: ViewType[] = ['home', 'feed', 'profile', 'deals', 'rooms', 'jobs', 'hiring'];
 
   return (
-    <div className="min-h-screen bg-bex-lighter dark:bg-bex-darker text-bex-dark-text dark:text-bex-light-gray font-sans transition-colors duration-300">
-      <Navbar
-        activeView={activeView}
-        setActiveView={setActiveView}
-        navigateToProfile={navigateToProfile}
-        locale={locale}
-        setLocale={setLocale}
-        theme={theme}
-        setTheme={setTheme}
-        onLogout={handleLogout}
-      />
-      <main className="mx-auto max-w-screen-xl px-3 py-4">
-        {viewsWithSidebar.includes(activeView) ? (
-          <div className="grid grid-cols-12 gap-8">
-            <div className="col-span-12 lg:col-span-8">
-              {renderActiveView()}
+    <I18nProvider value={i18nValue}>
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-200 font-sans transition-colors duration-300">
+        <Navbar
+          activeView={activeView}
+          setActiveView={setActiveView}
+          navigateToProfile={navigateToProfile}
+          navigateTo={navigateTo}
+          theme={theme}
+          setTheme={setTheme}
+          onLogout={handleLogout}
+        />
+        <main className="mx-auto max-w-screen-xl px-4 py-4">
+          {viewsWithSidebar.includes(activeView) ? (
+            <div className="grid grid-cols-12 gap-8">
+              <div className="col-span-12 lg:col-span-8">
+                {renderActiveView()}
+              </div>
+              <div className="hidden lg:block lg:col-span-4">
+                <RightSidebar navigateTo={navigateTo} navigateToProfile={navigateToProfile} />
+              </div>
             </div>
-            <div className="hidden lg:block lg:col-span-4">
-              <RightSidebar />
-            </div>
-          </div>
-        ) : (
-          renderActiveView()
-        )}
-      </main>
-    </div>
+          ) : (
+            renderActiveView()
+          )}
+        </main>
+      </div>
+    </I18nProvider>
   );
 };
 
